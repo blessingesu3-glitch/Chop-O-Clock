@@ -1,0 +1,8 @@
+'use client';
+import {useMemo} from 'react';
+import {useRouter} from 'next/navigation';
+import {AppFrame,Button,Loading,MealArt,MealMeta} from '@/components/ui';
+import {useApp} from '@/components/app-provider';
+import {MEALS} from '@/lib/meals/catalogue';
+import {scoreMeals} from '@/lib/recommendation/engine';
+export default function Alternatives(){const router=useRouter();const {ready,data,decide}=useApp();const check=data.lastCheckIn?.localDate === localDay(data.preferences.timezone) ? data.lastCheckIn : null;const options=useMemo(()=>check?scoreMeals(check,data.preferences,data.decisions,MEALS).slice(1,3):[],[check,data.preferences,data.decisions]);if(!ready)return <Loading/>;return <AppFrame back="/recommendations" eyebrow="YOUR OTHER OPTIONS"><div className="night-alternatives-page"><span className="night-kicker">NO ENDLESS SCROLLING</span><h1>Here are a few<br/>other options.</h1><p>Not feeling the first idea? One of these might be it.</p>{check&&options.length?<div className="night-alternative-cards">{options.map(p=><article key={p.meal.id}><div className="night-alternative-photo"><MealArt meal={p.meal}/></div><div className="night-alternative-info"><h2>{p.meal.name}</h2><MealMeta meal={p.meal}/><p>{p.reason}</p><button type="button" className="night-button night-button-outline" onClick={()=>{decide(p.meal.id,check);router.push('/sorted')}}>Choose this meal</button></div></article>)}</div>:<div className="night-empty"><p>No additional matches for your current dietary rules.</p><Button href="/check-in">Change my answers</Button></div>}<Button href="/recommendations" secondary>Back to the first idea</Button></div></AppFrame>}

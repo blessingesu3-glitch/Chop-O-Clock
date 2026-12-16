@@ -1,0 +1,115 @@
+import { MEALS } from '@/lib/meals/catalogue';
+import type { CheckIn, DinnerDecision, Meal, Preferences, ScoredMeal } from '@/lib/types';
+
+const canonical: Record<string, string> = {
+  egg: 'egg', eggs: 'egg', nut: 'peanut', nuts: 'peanut', groundnut: 'peanut', groundnuts: 'peanut', peanuts: 'peanut',
+  peanut: 'peanut', milk: 'dairy', cheese: 'dairy', lactose: 'dairy', dairy: 'dairy', gluten: 'gluten', wheat: 'wheat',
+  fish: 'fish', seafood: 'seafood', shrimp: 'shellfish', prawn: 'shellfish', prawns: 'shellfish', shellfish: 'shellfish', soy: 'soy',
+  onion: 'onions', onions: 'onions', tomato: 'tomatoes', tomatoes: 'tomatoes', pepper: 'pepper',
+  vegetarian: 'vegetarian', vegan: 'vegan', 'no meat': 'vegetarian', 'gluten free': 'gluten-free', 'gluten-free': 'gluten-free',
+};
+const lower = (s: string) => s.trim().toLowerCase();
+function token(s: string) { return canonical[lower(s)] || lower(s); }
+export function isMealAllowed(meal: Meal, dislikes: string[]): boolean {
+  const avoid = new Set(dislikes.flatMap((d) => d.split(/[,;]+/)).map(token).filter(Boolean));
+  if (avoid.has('vegan') && !meal.dietaryTags.includes('vegan')) return false;
+  if (avoid.has('vegetarian') && !meal.dietaryTags.includes('vegetarian')) return false;
+  if (avoid.has('gluten-free') && !meal.dietaryTags.includes('gluten-free')) return false;
+  const allIngredients = [...meal.ingredients, ...meal.optionalIngredients].map(token);
+  const allAllergens = meal.allergens.map(token);
+  for (const forbidden of avoid) {
+    if (['vegan', 'vegetarian', 'gluten-free'].includes(forbidden)) continue;
+    if (forbidden === 'seafood' && (allAllergens.includes('fish') || allAllergens.includes('shellfish'))) return false;
+    if (allAllergens.includes(forbidden) || allIngredients.some((i) => i === forbidden || i.includes(forbidden))) return false;
+  }
+  // Do not promise the contents of prepared sauces, soups, seasonings or bought food.
+  // With a known allergy/restriction, unverified food should not be recommended as safe.
+  const safetyConstraints = ['peanut', 'fish', 'shellfish', 'dairy', 'egg', 'soy', 'wheat', 'gluten', 'seafood', 'vegan', 'vegetarian', 'gluten-free'];
+  const ambiguous = [...meal.ingredients, ...meal.optionalIngredients].some((i) => /^(stew|egusi soup|okra soup|ewedu soup|cooked suya|noodles)$/i.test(i));
+  if (ambiguous && [...avoid].some((a) => safetyConstraints.includes(a))) return false;
+  if (meal.category === 'buy' && [...avoid].some((a) => safetyConstraints.includes(a))) return false;
+  return true;
+}
+/** Never infer prepared leftovers, sauces or core ingredients from a saved pantry. */
+const confirmedIngredient = (s: string) => s.trim().toLocaleLowerCase('en-US');
+const UTILITY_INGREDIENTS = new Set(['water']);
+
+function realisticForEvening(meal: Meal, checkin: CheckIn, confirmed: Set<string>): boolean {
+  if (meal.category === 'buy') return true;
+  // Unknown pantry is not the same as an empty but confirmed pantry. In either
+  // case, do not promise a cooking recipe that depends on unverified food.
+  if (confirmed.size === 0 || checkin.pantryStatus === 'unsure' || checkin.pantryStatus === 'skipped') return false;
+  if (!meal.ingredients.every(i => confirmed.has(confirmedIngredient(i)) || UTILITY_INGREDIENTS.has(confirmedIngredient(i)))) return false;
+  if (checkin.energy === 'low' && (meal.activeMinutes > 10 || meal.cleanup > 1 || meal.minutes > 25)) return false;
+  if (checkin.energy === 'medium' && (meal.activeMinutes > 23 || meal.minutes > 55)) return false;
+  if (!meal.energy.includes(checkin.energy) && checkin.energy === 'low') return false;
+  return true;
+}
+
+function explanation(meal: Meal, checkin: CheckIn, missing: string[], prefs: Preferences): string {
+  if (meal.category === 'buy') {
+    const when = checkin.location === 'home' ? 'Check a familiar vendor or ordering service from home.'
+      : checkin.location === 'work' ? 'You can decide what to pick up before leaving work.'
+      : 'Consider picking up something ready-made on your way home.';
+    return `${when} ${prefs.budget !== null ? `Confirm the price fits your ₦${prefs.budget.toLocaleString('en-NG')} budget.` : 'Confirm availability and price first.'}`;
+  }
+  const situation = checkin.location === 'home' ? 'You can start at home.'
+    : checkin.location === 'work' ? 'You can prepare this after getting home.' : 'You can prepare this when you arrive.';
+  const effort = checkin.energy === 'low' ? 'Very little active effort.' : checkin.energy === 'medium' ? 'A manageable amount of cooking.' : 'A good match for your cooking energy.';
+  const ingredients = missing.length === 0 ? 'You confirmed all the required ingredients.'
+    : missing.every(i => confirmedIngredient(i) === 'water') ? 'You confirmed the food; check you have clean water.'
+    : `Check these items first: ${missing.join(', ')}.`;
+  return `${situation} ${effort} ${ingredients}`;
+}
+
+export function scoreMeals(checkin: CheckIn, prefs: Preferences, history: DinnerDecision[], catalog: Meal[] = MEALS): ScoredMeal[] {
+  const confirmed = new Set((checkin.ingredients || []).map(confirmedIngredient));
+  const recentIds = [...history].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 7).map(d => d.mealId);
+  return catalog
+    .filter(meal => isMealAllowed(meal, prefs.dislikes) && realisticForEvening(meal, checkin, confirmed))
+    .map(meal => {
+      const available = meal.ingredients.filter(i => confirmed.has(confirmedIngredient(i)));
+      const missing = meal.ingredients.filter(i => !confirmed.has(confirmedIngredient(i)));
+      let score = 100;
+      // Effort is an actual constraint first, then a ranking signal.
+      const energyWeight = checkin.energy === 'low' ? 2.5 : checkin.energy === 'medium' ? 1.2 : 0.5;
+      score -= meal.activeMinutes * energyWeight + meal.cleanup * (checkin.energy === 'low' ? 12 : 5);
+      score -= meal.minutes * (checkin.energy === 'low' ? 0.85 : 0.3);
+      if (meal.category === 'buy') {
+        score += checkin.energy === 'low' ? 20 : checkin.energy === 'medium' ? 15 : -12;
+        if (confirmed.size > 0 && checkin.energy === 'low') score -= 20;
+        if (meal.id === 'buy-familiar' && confirmed.size === 0) score += 15;
+        if (checkin.location === 'commute' || checkin.location === 'work') score += 18;
+        if (checkin.location === 'home' && checkin.energy !== 'low' && confirmed.size) score -= 22;
+        if (confirmed.size > 0 && checkin.energy !== 'low') score -= 22;
+      } else {
+        score += meal.category === 'quick' ? 23 : checkin.energy === 'high' ? 18 : -6;
+        score += Math.min(5, available.length) * 8;
+        score -= missing.length * 9;
+        if (meal.leftovers) score += 12; // only possible with confirmed cooked ingredients
+        if (checkin.location === 'work') score -= 12;
+      }
+      if (prefs.favourites.some(f => f && (confirmedIngredient(meal.name).includes(confirmedIngredient(f)) || confirmedIngredient(f).includes(confirmedIngredient(meal.name))))) score += 18;
+      const recentAt = recentIds.indexOf(meal.id);
+      if (recentAt >= 0) score -= 75 - recentAt * 6;
+      return {meal, score, available, missing, reason: explanation(meal,checkin,missing,prefs)};
+    })
+    .sort((a,b) => b.score - a.score || a.meal.id.localeCompare(b.meal.id));
+}
+export function pickRecommendations(ranked: ScoredMeal[], offset = 0, count = 3): ScoredMeal[] {
+  if (!ranked.length) return [];
+  const start = Math.max(0, offset) % ranked.length;
+  const rotated = ranked.slice(start).concat(ranked.slice(0, start));
+  const results: ScoredMeal[] = [rotated[0]];
+  // Help people see a genuine alternative, not three nearly identical dishes.
+  for (const candidate of rotated.slice(1)) {
+    if (results.length >= count) break;
+    if (!results.some((picked) => picked.meal.category === candidate.meal.category)) results.push(candidate);
+  }
+  for (const candidate of rotated.slice(1)) {
+    if (results.length >= count) break;
+    if (!results.some((picked) => picked.meal.id === candidate.meal.id)) results.push(candidate);
+  }
+  return results;
+}
+export function buyAlternative(ranked: ScoredMeal[]): ScoredMeal | undefined { return ranked.find((r) => r.meal.category === 'buy'); }

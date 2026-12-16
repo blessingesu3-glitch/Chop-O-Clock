@@ -1,0 +1,28 @@
+/* Chop O'Clock / Butter + Deep Green — approved brand system. */
+:root {
+  --brand-butter: #FFEFB3;
+  --brand-deep-green: #013E37;
+  --brand-cream: #FFF9E9;
+  --brand-muted-green: #245B50;
+  --brand-soft-green: #E2EBDD;
+  --brand-card: #0B4941;
+  --brand-surface: #15574D;
+  --brand-surface-active: #245B50;
+  --brand-border: #477B70;
+  --brand-text-soft: #D4E5DA;
+  --brand-text-dim: #BCD4C6;
+  --brand-focus: #FFEFB3;
+  --brand-error: #FFF9E9;
+}
+/* MVP 2.0: pantry confirmation, using established brand colours and layout. */
+.pantry-confirmation { padding: 20px; margin-bottom: 14px; background: #245B50; color: #FFF9E9; border: 1px solid #679487; border-radius: 18px; }
+.pantry-confirmation p { margin: 0 0 16px; line-height: 1.5; }
+.pantry-confirmation strong { color: #FFEFB3; }
+.pantry-confirmation-actions { display: flex; flex-wrap: wrap; gap: 9px; margin-bottom: 12px; }
+.pantry-confirmation-actions button { border: 1px solid #B2D6C9; padding: 11px 14px; border-radius: 11px; background: #013E37; color: #FFF9E9; cursor: pointer; min-height: 44px; font-weight: 600; }
+.pantry-confirmation-actions button:first-child { background: #FFEFB3; color: #013E37; border-color: #FFEFB3; }
+.pantry-confirmation small { color: #E2EBDD; }
+.pantry-confirmation button:focus-visible { outline: 3px solid #FFEFB3; outline-offset: 3px; }
+
+.pantry-unknown-hint { background: #245B50; border: 1px solid #679487; border-radius: 15px; padding: 15px 18px; color: #FFF9E9; line-height: 1.5; margin: 12px 0 20px; font-size: 14px; }
+.pantry-unknown-hint a { color: #FFEFB3; text-decoration: underline; text-underline-offset: 3px; font-weight: 700; }

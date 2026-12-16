@@ -1,0 +1,6 @@
+'use client';
+import {History as HistoryIcon,Clock3} from 'lucide-react';
+import {AppFrame,Button,Loading,MealArt} from '@/components/ui';
+import {useApp} from '@/components/app-provider';
+import {mealById} from '@/lib/meals/catalogue';
+export default function HistoryPage(){const {ready,data,today}=useApp();if(!ready)return <Loading/>;return <AppFrame eyebrow="YOUR PAST PICKS"><div className="night-history"><span className="night-kicker">GOOD FOOD IS WORTH REMEMBERING</span><h1>Your dinner history</h1><p>Your past picks, all in one place.</p>{data.decisions.length?<div className="night-history-list">{data.decisions.map(d=>{const m=mealById(d.mealId);return <article key={d.id}><div className="night-history-photo">{m&&<MealArt meal={m}/>}</div><div><h2>{m?.name??'Dinner'}</h2><span>{d.id===today?.id?'Tonight':new Date(d.createdAt).toLocaleDateString('en-NG',{day:'numeric',month:'short',year:'numeric'})}</span></div><span className="night-history-time"><Clock3 size={14}/>{m?.category==='buy'?'Buy':`${m?.minutes??0} min`}</span></article>})}</div>:<section className="night-empty"><HistoryIcon size={34}/><h2>No dinner decisions yet</h2><p>After your first pick, you&apos;ll see it here.</p><Button href="/check-in">Sort my dinner</Button></section>}</div></AppFrame>}
