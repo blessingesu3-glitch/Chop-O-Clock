@@ -20,8 +20,8 @@ async function startCheckin(page: import('@playwright/test').Page) {
 test('guest confirms food, changes idea, saves dinner and restores it after refresh', async ({ page }) => {
   await onboard(page);
   await startCheckin(page);
-  await page.getByRole('button', { name: /bread/i }).click();
-  await page.getByRole('button', { name: /eggs/i }).click();
+  await page.getByRole('button', { name: 'Bread', exact: true }).click();
+  await page.getByRole('button', { name: 'Eggs', exact: true }).click();
   await page.getByRole('button', { name: /find my dinner/i }).click();
   await expect(page.locator('.night-rec-primary')).toBeVisible();
   await page.getByRole('link', { name: /give me another idea/i }).click();
@@ -40,7 +40,7 @@ test('guest confirms food, changes idea, saves dinner and restores it after refr
 test('returning guest must explicitly confirm saved pantry', async ({ page }) => {
   await onboard(page);
   await startCheckin(page);
-  await page.getByRole('button', { name: /rice/i }).click();
+  await page.getByRole('button', { name: 'Rice', exact: true }).click();
   await page.getByRole('button', { name: /find my dinner/i }).click();
   await page.goto('/check-in');
   await page.getByRole('button', { name: /already home/i }).click();
