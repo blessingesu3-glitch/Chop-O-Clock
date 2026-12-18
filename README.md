@@ -51,7 +51,7 @@ The only keys prefixed `NEXT_PUBLIC_` are those designed to be public. **Never**
 
 ## Configure Supabase (optional)
 
-1. Create a Supabase project. In **SQL Editor**, run [`supabase/migrations/202610300001_initial.sql`](supabase/migrations/202610300001_initial.sql).
+1. Create a Supabase project. In **SQL Editor**, run [`supabase/migrations/202610300001_initial.sql`](supabase/migrations/202610300001_initial.sql), then [`supabase/migrations/202612180001_grants.sql`](supabase/migrations/202612180001_grants.sql). Newer Supabase projects don't grant table access to API roles automatically; without the second file, sign-in sync and `/api/cron/reminders` fail with `permission denied` (42501).
 2. Under **Authentication → Providers → Email**, enable email sign-in / magic links. Set the project Site URL to your deployment domain, and add `http://localhost:3000/auth/callback` and `https://YOUR-DOMAIN/auth/callback` to allowed redirect URLs.
 3. Copy your Project URL, anon/publishable key and server-only service role key to `.env.local` or Vercel settings.
 4. On the app's **Preferences** screen, supply an email and open the magic link. For guest-to-account migration, open the link **on the device/browser that has the guest history**; then other devices can load that account's data. A failed cloud sync leaves local data in place and is surfaced in Preferences.
