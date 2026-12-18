@@ -33,11 +33,11 @@ describe('Nigerian dinner recommendations', () => {
       expect(ranked.find(({ meal }) => meal.id === 'eba-egusi')).toBeUndefined();
       expect(ranked.find(({ meal }) => meal.id === 'eba-okra')).toBeUndefined();
       expect(ranked.find(({ meal }) => meal.id === 'plain-soaked-garri')).toBeDefined();
-      if (energy === 'low') expect(ranked.find(({ meal }) => meal.id === 'plain-boiled-potatoes')).toBeUndefined();
-      else expect(ranked.find(({ meal }) => meal.id === 'plain-boiled-potatoes')).toBeDefined();
+      // Boiling potatoes is mostly waiting, so it's allowed even with "no strength".
+      expect(ranked.find(({ meal }) => meal.id === 'plain-boiled-potatoes')).toBeDefined();
       expect(['plain-soaked-garri', 'plain-boiled-potatoes']).toContain(ranked[0].meal.id);
       expect(choices.every(({ meal }) => meal.category === 'buy' || meal.ingredients.every(i => ['Garri', 'Potatoes', 'Water'].includes(i)))).toBe(true);
-      expect(ranked[0].missing).toContain('Water');
+      expect(ranked[0].missing).toEqual([]); // water is assumed
     }
   });
   it('does not suggest a cooking recipe if its main ingredient was not confirmed', () => {
@@ -60,7 +60,9 @@ describe('Nigerian dinner recommendations', () => {
     expect(ranked.find((r) => r.meal.id === oldBest)!.score).toBeLessThan(baseline[0].score);
     const selection = pickRecommendations(ranked);
     expect(new Set(selection.map(({meal}) => meal.id)).size).toBe(selection.length);
-    expect(selection.length).toBe(3);
+    // Buying is only a backup: with a cookable pantry, no buy options are padded in.
+    expect(selection.length).toBeGreaterThanOrEqual(1);
+    expect(selection.every(({meal}) => meal.category !== 'buy')).toBe(true);
     expect(buyAlternative(ranked)?.meal.category).toBe('buy');
   });
   it('supports an empty catalogue without crashing', () => expect(pickRecommendations([], 2)).toEqual([]));

@@ -115,3 +115,12 @@ html{background:var(--brand-deep-green);color-scheme:dark}body{background:var(--
 .night-signup-card .night-button-outline{display:flex;align-items:center;justify-content:center;gap:8px}
 .night-signup-card .night-button:disabled{opacity:.55;cursor:not-allowed}
 @media(max-width:540px){.night-signup-card{padding:22px 18px;margin:20px 0 40px}.night-signup .night-welcome-photo{inset:55% 0 0 0}}
+
+/* Bigger pantry: search, compact chips, assumed basics */
+.night-search{margin:0 0 16px}
+.night-add-custom{margin-top:10px;display:inline-flex;align-items:center;gap:6px;background:#15574D;color:var(--brand-cream);border:1px dashed #477B70;border-radius:9px;padding:9px 14px;font-size:12px}
+.night-basics{margin-top:16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border:1px solid var(--brand-border);border-radius:11px;background:#0B4941}
+.night-basics p{font-size:11px;line-height:1.55;color:var(--brand-text-soft);margin:0}.night-basics strong{color:var(--brand-cream)}
+.night-oil-toggle{display:inline-flex;align-items:center;gap:6px;border:1px solid #477B70;background:transparent;color:var(--brand-cream);border-radius:100px;padding:7px 13px;font-size:11px}
+.night-oil-toggle.is-selected{border-color:var(--brand-butter);background:#15574D;color:var(--brand-butter)}
+@media(max-width:540px){.night-ingredients-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.night-ingredient{min-height:66px;gap:4px;padding:6px 3px;font-size:10px;text-align:center}.night-ingredient>span{font-size:20px}.night-ingredient strong{line-height:1.2}}

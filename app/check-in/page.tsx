@@ -2,11 +2,11 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, CarFront, Check, ChevronRight, House, Plus, BriefcaseBusiness } from 'lucide-react';
+import { ArrowLeft, CarFront, Check, ChevronRight, House, Plus, Search, BriefcaseBusiness } from 'lucide-react';
 import { AppFrame, Button, Loading } from '@/components/ui';
 import { useApp } from '@/components/app-provider';
 import { localDay } from '@/lib/types';
-import { INGREDIENT_EMOJI, INGREDIENT_GROUPS, canonicalIngredient, ingredientKey } from '@/lib/recommendation/ingredients';
+import { INGREDIENT_EMOJI, INGREDIENT_GROUPS, canonicalIngredient, ingredientKey, searchPantry } from '@/lib/recommendation/ingredients';
 import type { Energy, Location, PantryStatus } from '@/lib/types';
 
 const places: { id: Location; icon: typeof House; title: string; caption: string }[] = [
@@ -31,6 +31,7 @@ export default function CheckIn() {
   const [pantryStatus, setPantryStatus] = useState<PantryStatus>('skipped');
   const [custom, setCustom] = useState('');
   const [pantryEditing, setPantryEditing] = useState(false);
+  const [noOil, setNoOil] = useState(false);
 
   useEffect(() => {
     if (ready && !data.onboarded) router.replace('/onboarding');
@@ -56,7 +57,8 @@ export default function CheckIn() {
   };
   const addCustom = () => {
     // "tomato" becomes Tomatoes, "leftover rice" becomes Cooked rice; unknown food is kept as typed.
-    const item = canonicalIngredient(custom.slice(0, 60));
+    const match = searchPantry(custom).find(m => ingredientKey(m) === ingredientKey(custom)) ?? (searchPantry(custom).length === 1 ? searchPantry(custom)[0] : undefined);
+    const item = match ?? canonicalIngredient(custom.slice(0, 60));
     if (item) {
       setPantryStatus('confirmed');
       setIngredients(previous => previous.some(i => ingredientKey(i) === ingredientKey(item)) ? previous : [...previous, item]);
@@ -80,7 +82,7 @@ export default function CheckIn() {
   };
   const submit = (items = ingredients, status = pantryStatus) => {
     if (!energy || !location) return;
-    saveCheckIn({ location, energy, ingredients: items, pantryStatus: status, localDate: localDay(data.preferences.timezone) });
+    saveCheckIn({ location, energy, ingredients: items, pantryStatus: status, localDate: localDay(data.preferences.timezone), noOil });
     router.push('/recommendations');
   };
   const next = () => {
@@ -126,25 +128,37 @@ export default function CheckIn() {
           <small>We won’t assume saved ingredients are still available.</small>
         </div>}
         {(pantryEditing || previouslySeen.length === 0 || pantryStatus === 'confirmed') && <>
+          <div className="night-add night-search"><Search size={18} /><input aria-label="Search or add an ingredient" placeholder="Search: semo, indomie, ogbono, leftover rice…" value={custom} onChange={e => setCustom(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addCustom(); } }} />{custom.trim() && <button type="button" onClick={() => setCustom('')}>Clear</button>}</div>
+          {custom.trim() ? <section className="night-ingredient-group" aria-label="Search results">
+            {searchPantry(custom).length > 0
+              ? <div className="night-ingredients-grid">{searchPantry(custom).map(chip)}</div>
+              : <p className="night-subtle">Not on our list yet.</p>}
+            {!searchPantry(custom).some(m => ingredientKey(m) === ingredientKey(custom)) && <button type="button" className="night-add-custom" onClick={addCustom}><Plus size={15} /> Add “{custom.trim()}”</button>}
+          </section> : <>
           {INGREDIENT_GROUPS.map(group => {
             const picked = group.items.filter(isSelected).length;
             const chips = <div className="night-ingredients-grid">{group.items.map(chip)}</div>;
-            // Leftovers are less common, so that group folds away until it's needed.
-            return group.id === 'cooked'
+            const title = <h2>{group.title}{picked > 0 && <span> · {picked} ticked</span>}</h2>;
+            // Less common groups fold away until they're needed.
+            return group.folded
               ? <details key={group.id} className="night-ingredient-group night-ingredient-fold" open={picked > 0 || undefined}>
-                  <summary><h2>{group.title}{picked > 0 && <span> · {picked} ticked</span>}</h2><small>Leftovers, stew or soup</small><ChevronRight size={16} aria-hidden="true" /></summary>
+                  <summary>{title}<ChevronRight size={16} aria-hidden="true" /></summary>
                   {chips}
                 </details>
-              : <section key={group.id} className="night-ingredient-group" aria-label={group.title}><h2>{group.title}{picked > 0 && <span> · {picked} ticked</span>}</h2>{chips}</section>;
+              : <section key={group.id} className="night-ingredient-group" aria-label={group.title}>{title}{chips}</section>;
           })}
           {extras.length > 0 && <section className="night-ingredient-group" aria-label="Your other items">
             <h2>Your other items</h2>
             <div className="night-ingredients-grid">{extras.map(chip)}</div>
           </section>}
-          <div className="night-add"><Plus size={18} /><input aria-label="Add another ingredient" placeholder="Add another ingredient, including cooked leftovers" value={custom} onChange={e => setCustom(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addCustom(); } }} /><button type="button" onClick={addCustom}>Add</button></div>
+          </>}
+          <div className="night-basics">
+            <p>We assume you have <strong>salt, seasoning cubes, water</strong>{noOil ? '' : <> and <strong>a little oil</strong></>}.</p>
+            <button type="button" aria-pressed={noOil} className={`night-oil-toggle ${noOil ? 'is-selected' : ''}`} onClick={() => setNoOil(v => !v)}>{noOil ? <Check size={14} /> : null} I’m out of oil</button>
+          </div>
         </>}
         {ingredients.length > 0 && <p className="night-pantry-count" role="status">{ingredients.length} {ingredients.length === 1 ? 'item' : 'items'} confirmed: {ingredients.join(', ')}</p>}
-        <p className="night-subtle">Raw rice isn’t cooked rice, and egusi seeds aren’t egusi soup. For leftovers, pick from “Already cooked”.</p>
+        <p className="night-subtle">Raw rice isn’t cooked rice, and egusi seeds aren’t egusi soup. For leftovers, open “Leftovers”.</p>
       </div>}
       <div className="night-flow-actions">
         <Button onClick={next} disabled={(step === 1 && !location) || (step === 2 && !energy)}>{step === 3 ? 'Find my dinner' : 'Next'}</Button>

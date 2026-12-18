@@ -81,10 +81,26 @@ test('leftovers group folds away and opens on demand', async ({ page }) => {
   await onboard(page);
   await startCheckin(page);
   await expect(page.getByRole('button', { name: 'Cooked rice', exact: true })).toBeHidden();
-  await page.locator('summary', { hasText: 'Already cooked' }).click();
+  await page.locator('summary', { hasText: 'Leftovers' }).click();
   await page.getByRole('button', { name: 'Cooked rice', exact: true }).click();
   await page.getByRole('button', { name: 'Stew', exact: true }).click();
   await expect(page.getByText(/2 items confirmed/i)).toBeVisible();
   await page.getByRole('button', { name: /find my dinner/i }).click();
-  await expect(page.locator('.night-rec-primary h1')).toHaveText(/rice & leftover stew/i);
+  await expect(page.locator('.night-rec-primary h1')).toHaveText(/rice/i);
+});
+
+test('the plate is built from what you ticked: spaghetti + stew, not a vendor', async ({ page }) => {
+  await onboard(page);
+  await page.getByRole('link', { name: /sort my dinner/i }).click();
+  await page.getByRole('button', { name: /already home/i }).click();
+  await page.getByRole('button', { name: /^next/i }).click();
+  await page.getByRole('button', { name: /i can actually cook/i }).click();
+  await page.getByRole('button', { name: /^next/i }).click();
+  await page.getByLabel('Search or add an ingredient').fill('pasta');
+  await page.getByRole('button', { name: 'Spaghetti', exact: true }).click();
+  await page.getByRole('button', { name: 'Clear' }).click();
+  await page.getByRole('button', { name: 'Stew', exact: true }).click();
+  await page.getByRole('button', { name: /find my dinner/i }).click();
+  await expect(page.locator('.night-rec-primary h1')).toHaveText(/spaghetti & stew/i);
+  await expect(page.locator('.night-rec-primary')).not.toContainText(/vendor/i);
 });

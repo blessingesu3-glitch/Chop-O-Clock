@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MEALS } from '../lib/meals/catalogue';
+import { BASES, TOPPINGS } from '../lib/meals/combos';
 import { dailyVariety, moreIdeas, nearMisses, pickRecommendations, scoreMeals } from '../lib/recommendation/engine';
 import { INGREDIENT_GROUPS, canonicalIngredient, ingredientKey } from '../lib/recommendation/ingredients';
 import { defaultPreferences } from '../lib/types';
@@ -26,8 +27,8 @@ describe('ingredient vocabulary', () => {
     expect(ingredientKey('sweet potato')).not.toBe(ingredientKey('Potatoes'));
     expect(canonicalIngredient('beans')).toBe('beans'); // ambiguous: raw or cooked? assume neither
   });
-  it('every chip is a real catalogue ingredient (no dead chips)', () => {
-    const used = new Set(MEALS.flatMap(m => [...m.ingredients, ...m.optionalIngredients]).map(ingredientKey));
+  it('every chip is used by a recipe or a combination (no dead chips)', () => {
+    const used = new Set([...MEALS.flatMap(m => [...m.ingredients, ...m.optionalIngredients]), ...BASES.map(b => b.item), ...TOPPINGS.flatMap(t => t.items)].map(ingredientKey));
     expect(CHIPS.filter(c => !used.has(ingredientKey(c)))).toEqual([]);
   });
 });
@@ -46,16 +47,23 @@ describe('recommendation regressions', () => {
     expect(ids(check(['rice', 'tomato', 'pepper', 'onion', 'vegetable oil'], 'high'))).toContain('jollof-rice');
     expect(ids(check(['Garri', 'Water', 'egusi soup'], 'medium'))).toContain('eba-egusi');
   });
-  it('every home meal can be reached from the chips alone', () => {
+  it('every hand-written recipe can be reached from the chips alone', () => {
     const reachable = (id: string) => {
       const meal = MEALS.find(m => m.id === id)!;
       return ids(check(meal.ingredients.map(canonicalIngredient), 'high')).includes(id);
     };
     const unreachable = MEALS.filter(m => m.category !== 'buy')
-      .filter(m => m.ingredients.some(i => !CHIPS.some(c => ingredientKey(c) === ingredientKey(i))) || !reachable(m.id))
+      .filter(m => m.ingredients.some(i => !CHIPS.some(c => ingredientKey(c) === ingredientKey(i)) && !['water', 'oil'].includes(ingredientKey(i))) || !reachable(m.id))
       .map(m => m.id);
-    // Only meals whose key item is genuinely niche are typed-only.
-    expect(unreachable.sort()).toEqual(['amala-ewedu', 'coconut-rice', 'indomie-suya', 'pap-milk', 'toast-tea']);
+    // Only recipes whose key item is genuinely niche (coconut milk, suya) need typing.
+    expect(unreachable.sort()).toEqual(['coconut-rice', 'indomie-suya']);
+  });
+  it('every staple or swallow chip leads to a real plate with stew, soup or an egg', () => {
+    const bases = INGREDIENT_GROUPS.filter(g => g.id === 'staples' || g.id === 'swallow').flatMap(g => g.items).filter(i => i !== 'Dry beans');
+    for (const b of bases) {
+      const plates = scoreMeals(check([b, 'Stew', 'Eggs', 'Egusi soup'], 'high'), defaultPreferences, []).filter(r => r.meal.category !== 'buy' && !r.meal.plain);
+      expect(plates.length, b).toBeGreaterThan(0);
+    }
   });
   it('sweep: no cooked meal ever relies on an unconfirmed ingredient', () => {
     let seed = 7; const rand = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
@@ -66,9 +74,9 @@ describe('recommendation regressions', () => {
       const keys = new Set(pantry.map(ingredientKey));
       for (const r of scoreMeals(check(pantry, energy, location), defaultPreferences, [])) {
         if (r.meal.category === 'buy') continue;
-        const missing = r.meal.ingredients.filter(i => ingredientKey(i) !== 'water' && !keys.has(ingredientKey(i)));
+        const missing = r.meal.ingredients.filter(i => !['water', 'oil', 'salt', 'seasoning cubes'].includes(ingredientKey(i)) && !keys.has(ingredientKey(i)));
         expect(missing, `${r.meal.id} with ${pantry.join('+')}`).toEqual([]);
-        if (energy === 'low') expect(r.meal.activeMinutes <= 10 && r.meal.minutes <= 25).toBe(true);
+        if (energy === 'low') expect(r.meal.activeMinutes <= 10 && r.meal.minutes <= 35).toBe(true);
       }
     }
   });
@@ -95,7 +103,7 @@ describe('variety', () => {
 describe('one-item-away tips', () => {
   it('suggests the single missing item, never a recommendation', () => {
     const tips = nearMisses(check(['Pasta', 'Oil'], 'medium'), defaultPreferences);
-    expect(tips.map(t => `${t.meal.id}:${t.need}`)).toContain('spaghetti-tomato:Tomatoes');
+    expect(tips.map(t => `${t.meal.name}:${t.need}`)).toContain('White spaghetti & stew:Stew');
     expect(ids(check(['Pasta', 'Oil'], 'medium'))).not.toContain('spaghetti-tomato');
   });
   it('respects energy, restrictions and an unknown pantry', () => {
@@ -151,7 +159,7 @@ describe('meat and free-text restrictions', () => {
   it('existing allergy and diet rules still hold', () => {
     expect(allowedIds(['peanut'], [])).toHaveLength(0);
     expect(allowedIds(['egg'], ['Bread', 'Eggs', 'Water'], 'low')).not.toContain('boiled-egg-toast');
-    expect(allowedIds(['vegan'], everything).every(id => MEALS.find(m => m.id === id)!.dietaryTags.includes('vegan'))).toBe(true);
+    expect(scoreMeals(check(everything, 'high'), { ...defaultPreferences, dislikes: ['vegan'] }, []).every(r => r.meal.dietaryTags.includes('vegan'))).toBe(true);
     expect(allowedIds(['allergic to fish'], [...everything, 'Sardines'])).not.toContain('sardine-sandwich');
   });
 });

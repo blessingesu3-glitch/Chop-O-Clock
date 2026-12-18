@@ -23,6 +23,10 @@ export interface Meal {
   suitableSituations?: Location[];
   /** Meats the dish is known to contain (e.g. suya → beef). Empty = none declared. */
   meats?: string[];
+  /** Main starch of the plate (rice, spaghetti, yam…), used to keep suggestions varied. */
+  base?: string;
+  /** A plain, single-item stopgap (e.g. plain boiled potatoes) rather than a full plate. */
+  plain?: boolean;
 }
 export interface Preferences {
   name: string;
@@ -37,7 +41,7 @@ export interface Preferences {
   updatedAt: string;
 }
 export type PantryStatus = 'confirmed' | 'unsure' | 'skipped';
-export interface CheckIn { energy: Energy; location: Location; ingredients: string[]; pantryStatus?: PantryStatus; localDate?: string; }
+export interface CheckIn { energy: Energy; location: Location; ingredients: string[]; pantryStatus?: PantryStatus; localDate?: string; /** Usually oil is assumed; true when the person says they're out. */ noOil?: boolean; }
 export interface DinnerDecision { id: string; mealId: string; localDate: string; createdAt: string; checkIn: CheckIn; }
 export interface AppData { onboarded: boolean; preferences: Preferences; decisions: DinnerDecision[]; lastCheckIn: CheckIn | null; /** Account that owns this device copy; prevents merging someone else's data on a shared phone. */ ownerId?: string; }
 export interface ScoredMeal { meal: Meal; score: number; available: string[]; missing: string[]; reason: string; }

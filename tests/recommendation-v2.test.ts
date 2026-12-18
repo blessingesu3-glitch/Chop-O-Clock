@@ -24,7 +24,8 @@ describe('MVP 2.0 real-life dinner decision rules', () => {
       const r = ranked(check(['Garri', 'Potatoes'], energy));
       expect(r.some(x => x.meal.id === 'eba-egusi' || x.meal.id === 'eba-okra')).toBe(false);
       expect(r.some(x => x.meal.id === 'plain-soaked-garri')).toBe(true);
-      expect(r.find(x => x.meal.id === 'plain-soaked-garri')?.missing).toEqual(['Water']);
+      // Water, salt, seasoning and a little oil are assumed in every kitchen, so nothing is missing.
+      expect(r.find(x => x.meal.id === 'plain-soaked-garri')?.missing).toEqual([]);
     }
   });
   it('differentiates raw rice from cooked leftover rice', () => {
