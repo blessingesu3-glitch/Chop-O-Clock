@@ -1,5 +1,6 @@
 import { MEALS } from '@/lib/meals/catalogue';
 import type { CheckIn, DinnerDecision, Meal, Preferences, ScoredMeal } from '@/lib/types';
+import { ingredientKey } from '@/lib/recommendation/ingredients';
 
 const canonical: Record<string, string> = {
   egg: 'egg', eggs: 'egg', nut: 'peanut', nuts: 'peanut', groundnut: 'peanut', groundnuts: 'peanut', peanuts: 'peanut',
@@ -31,7 +32,8 @@ export function isMealAllowed(meal: Meal, dislikes: string[]): boolean {
   return true;
 }
 /** Never infer prepared leftovers, sauces or core ingredients from a saved pantry. */
-const confirmedIngredient = (s: string) => s.trim().toLocaleLowerCase('en-US');
+// Spelling variants ("tomato", "egg", "leftover rice") resolve to the catalogue name; raw ≠ cooked.
+const confirmedIngredient = ingredientKey;
 const UTILITY_INGREDIENTS = new Set(['water']);
 
 function realisticForEvening(meal: Meal, checkin: CheckIn, confirmed: Set<string>): boolean {
@@ -62,6 +64,13 @@ function explanation(meal: Meal, checkin: CheckIn, missing: string[], prefs: Pre
   return `${situation} ${effort} ${ingredients}`;
 }
 
+/** Small, deterministic 0–5 nudge that changes from day to day (same answer all evening). */
+export function dailyVariety(id: string, day = ''): number {
+  let h = 2166136261;
+  for (const ch of `${day}|${id}`) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
+  return ((h >>> 0) % 600) / 100;
+}
+
 export function scoreMeals(checkin: CheckIn, prefs: Preferences, history: DinnerDecision[], catalog: Meal[] = MEALS): ScoredMeal[] {
   const confirmed = new Set((checkin.ingredients || []).map(confirmedIngredient));
   const recentIds = [...history].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 7).map(d => d.mealId);
@@ -81,6 +90,8 @@ export function scoreMeals(checkin: CheckIn, prefs: Preferences, history: Dinner
         if (meal.id === 'buy-familiar' && confirmed.size === 0) score += 15;
         if (checkin.location === 'commute' || checkin.location === 'work') score += 18;
         if (checkin.location === 'home' && checkin.energy !== 'low' && confirmed.size) score -= 22;
+        // Buy ideas otherwise tie; vary their order by day instead of alphabetically.
+        score += dailyVariety(meal.id, checkin.localDate);
         if (confirmed.size > 0 && checkin.energy !== 'low') score -= 22;
       } else {
         score += meal.category === 'quick' ? 23 : checkin.energy === 'high' ? 18 : -6;
@@ -113,3 +124,8 @@ export function pickRecommendations(ranked: ScoredMeal[], offset = 0, count = 3)
   return results;
 }
 export function buyAlternative(ranked: ScoredMeal[]): ScoredMeal | undefined { return ranked.find((r) => r.meal.category === 'buy'); }
+/** Ideas for "Give me another idea": skip what the recommendation screen already showed. */
+export function moreIdeas(ranked: ScoredMeal[], alreadyShown: string[], count = 3): ScoredMeal[] {
+  const fresh = ranked.filter((r) => !alreadyShown.includes(r.meal.id));
+  return fresh.length ? pickRecommendations(fresh, 0, count) : [];
+}

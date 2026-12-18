@@ -75,3 +75,6 @@ html{background:var(--brand-deep-green);color-scheme:dark}body{background:var(--
 .night-mobile-nav .night-navigation a.is-active svg{color:var(--brand-butter)}
 .night-app .night-button-primary{background:var(--brand-butter);color:var(--brand-deep-green)}
 .night-app .night-button-primary:hover{background:#FFF5CF}
+
+/* Grouped pantry chips */
+.night-ingredient-group+.night-ingredient-group{margin-top:18px}.night-ingredient-group h2{font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--brand-text-soft);margin:0 0 8px}

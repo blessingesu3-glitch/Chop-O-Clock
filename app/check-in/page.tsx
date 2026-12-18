@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation';
 import { ArrowLeft, CarFront, Check, ChevronRight, House, Plus, BriefcaseBusiness } from 'lucide-react';
 import { AppFrame, Button, Loading } from '@/components/ui';
 import { useApp } from '@/components/app-provider';
-import { INGREDIENTS, localDay } from '@/lib/types';
+import { localDay } from '@/lib/types';
+import { INGREDIENT_EMOJI, INGREDIENT_GROUPS, canonicalIngredient, ingredientKey } from '@/lib/recommendation/ingredients';
 import type { Energy, Location, PantryStatus } from '@/lib/types';
 
 const places: { id: Location; icon: typeof House; title: string; caption: string }[] = [
@@ -18,10 +19,7 @@ const energies: { id: Energy; emoji: string; title: string; caption: string }[] 
   { id: 'medium', emoji: '😮‍💨', title: 'I can manage small', caption: 'Something simple' },
   { id: 'high', emoji: '😋', title: 'I can actually cook', caption: 'A little kitchen time is fine' },
 ];
-const ingredientLabels: Record<string, string> = {
-  Rice: '🍚', Eggs: '🥚', Bread: '🍞', Noodles: '🍜', Stew: '🥘', Beans: '🫘',
-  Yam: '🍠', Plantain: '🍌', Garri: '🥣', Pasta: '🍝', Potatoes: '🥔', Vegetables: '🥬',
-};
+const GROUPED = new Set(INGREDIENT_GROUPS.flatMap(g => g.items.map(ingredientKey)));
 
 export default function CheckIn() {
   const router = useRouter();
@@ -38,33 +36,38 @@ export default function CheckIn() {
     if (ready && !data.onboarded) router.replace('/onboarding');
   }, [ready, data.onboarded, router]);
 
-  const suggestions = useMemo(() => [...new Set([
-    ...INGREDIENTS.slice(0, 12),
-    'Cooked rice', 'Cooked beans', 'Dry beans', 'Oil', 'Water',
-    ...data.preferences.usualIngredients,
-    ...(data.lastCheckIn?.ingredients || []),
-  ])], [data.preferences.usualIngredients, data.lastCheckIn]);
-  const previouslySeen = useMemo(() => [...new Set([
-    ...data.preferences.usualIngredients,
-    ...(data.lastCheckIn?.ingredients || []),
-  ])].filter(Boolean), [data.preferences.usualIngredients, data.lastCheckIn]);
+  const previouslySeen = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const item of [...data.preferences.usualIngredients, ...(data.lastCheckIn?.ingredients || [])]) {
+      const name = canonicalIngredient(item);
+      if (name && !seen.has(ingredientKey(name))) seen.set(ingredientKey(name), name);
+    }
+    return [...seen.values()];
+  }, [data.preferences.usualIngredients, data.lastCheckIn]);
 
   if (!ready) return <Loading />;
 
+  const isSelected = (ingredient: string) => ingredients.some(i => ingredientKey(i) === ingredientKey(ingredient));
   const toggle = (ingredient: string) => {
     setPantryStatus('confirmed');
-    setIngredients(previous => previous.some(i => i.toLowerCase() === ingredient.toLowerCase())
-      ? previous.filter(i => i.toLowerCase() !== ingredient.toLowerCase())
-      : [...previous, ingredient]);
+    setIngredients(previous => previous.some(i => ingredientKey(i) === ingredientKey(ingredient))
+      ? previous.filter(i => ingredientKey(i) !== ingredientKey(ingredient))
+      : [...previous, canonicalIngredient(ingredient)]);
   };
   const addCustom = () => {
-    const item = custom.trim().slice(0, 60);
+    // "tomato" becomes Tomatoes, "leftover rice" becomes Cooked rice; unknown food is kept as typed.
+    const item = canonicalIngredient(custom.slice(0, 60));
     if (item) {
       setPantryStatus('confirmed');
-      setIngredients(previous => previous.some(i => i.toLowerCase() === item.toLowerCase()) ? previous : [...previous, item]);
+      setIngredients(previous => previous.some(i => ingredientKey(i) === ingredientKey(item)) ? previous : [...previous, item]);
     }
     setCustom('');
   };
+  // Saved or typed items that aren't in the standard groups still get a chip.
+  const extras = [...new Set([...previouslySeen, ...ingredients])].filter(i => !GROUPED.has(ingredientKey(i)));
+  const chip = (i: string) => <button type="button" key={i} aria-pressed={isSelected(i)} className={`night-ingredient ${isSelected(i) ? 'is-selected' : ''}`} onClick={() => toggle(i)}>
+    <span aria-hidden="true">{INGREDIENT_EMOJI[i] || '•'}</span><strong>{i}</strong>{isSelected(i) && <Check className="night-ingredient-check" size={14} />}
+  </button>;
   const confirmSaved = () => {
     setIngredients(previouslySeen);
     setPantryStatus('confirmed');
@@ -123,12 +126,17 @@ export default function CheckIn() {
           <small>We won’t assume saved ingredients are still available.</small>
         </div>}
         {(pantryEditing || previouslySeen.length === 0 || pantryStatus === 'confirmed') && <>
-          <div className="night-ingredients-grid">{[...new Set([...suggestions, ...ingredients])].map(i => <button type="button" key={i} aria-pressed={ingredients.some(selected => selected.toLowerCase() === i.toLowerCase())} className={`night-ingredient ${ingredients.some(selected => selected.toLowerCase() === i.toLowerCase()) ? 'is-selected' : ''}`} onClick={() => toggle(i)}>
-            <span aria-hidden="true">{ingredientLabels[i] || '•'}</span><strong>{i}</strong>{ingredients.includes(i) && <Check className="night-ingredient-check" size={14} />}
-          </button>)}</div>
+          {INGREDIENT_GROUPS.map(group => <section key={group.id} className="night-ingredient-group" aria-label={group.title}>
+            <h2>{group.title}</h2>
+            <div className="night-ingredients-grid">{group.items.map(chip)}</div>
+          </section>)}
+          {extras.length > 0 && <section className="night-ingredient-group" aria-label="Your other items">
+            <h2>Your other items</h2>
+            <div className="night-ingredients-grid">{extras.map(chip)}</div>
+          </section>}
           <div className="night-add"><Plus size={18} /><input aria-label="Add another ingredient" placeholder="Add another ingredient, including cooked leftovers" value={custom} onChange={e => setCustom(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addCustom(); } }} /><button type="button" onClick={addCustom}>Add</button></div>
         </>}
-        <p className="night-subtle">Raw rice is different from cooked rice. Select or type the food exactly as it is.</p>
+        <p className="night-subtle">Raw rice isn’t cooked rice, and egusi seeds aren’t egusi soup. For leftovers, pick from “Already cooked”.</p>
       </div>}
       <div className="night-flow-actions">
         <Button onClick={next} disabled={(step === 1 && !location) || (step === 2 && !energy)}>{step === 3 ? 'Find my dinner' : 'Next'}</Button>

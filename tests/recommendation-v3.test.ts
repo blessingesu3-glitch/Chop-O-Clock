@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest';
+import { MEALS } from '../lib/meals/catalogue';
+import { dailyVariety, moreIdeas, pickRecommendations, scoreMeals } from '../lib/recommendation/engine';
+import { INGREDIENT_GROUPS, canonicalIngredient, ingredientKey } from '../lib/recommendation/ingredients';
+import { defaultPreferences } from '../lib/types';
+import type { CheckIn, Energy, Location } from '../lib/types';
+
+const check = (ingredients: string[], energy: Energy = 'medium', location: Location = 'home', localDate = '2026-12-18'): CheckIn =>
+  ({ ingredients, energy, location, pantryStatus: ingredients.length ? 'confirmed' : 'skipped', localDate });
+const ids = (c: CheckIn) => scoreMeals(c, defaultPreferences, []).map(r => r.meal.id);
+const CHIPS = INGREDIENT_GROUPS.flatMap(g => g.items);
+
+describe('ingredient vocabulary', () => {
+  it('maps spelling variants to the catalogue name', () => {
+    expect(canonicalIngredient('tomato')).toBe('Tomatoes');
+    expect(canonicalIngredient(' EGG ')).toBe('Eggs');
+    expect(canonicalIngredient('gari')).toBe('Garri');
+    expect(canonicalIngredient('leftover rice')).toBe('Cooked rice');
+    expect(canonicalIngredient('indomie')).toBe('Noodles');
+  });
+  it('never turns a raw ingredient into a prepared dish', () => {
+    expect(ingredientKey('egusi')).not.toBe(ingredientKey('Egusi soup'));
+    expect(ingredientKey('okra')).not.toBe(ingredientKey('Okra soup'));
+    expect(ingredientKey('rice')).not.toBe(ingredientKey('Cooked rice'));
+    expect(ingredientKey('garri')).not.toBe(ingredientKey('eba'));
+    expect(ingredientKey('sweet potato')).not.toBe(ingredientKey('Potatoes'));
+    expect(canonicalIngredient('beans')).toBe('beans'); // ambiguous: raw or cooked? assume neither
+  });
+  it('every chip is a real catalogue ingredient (no dead chips)', () => {
+    const used = new Set(MEALS.flatMap(m => [...m.ingredients, ...m.optionalIngredients]).map(ingredientKey));
+    expect(CHIPS.filter(c => !used.has(ingredientKey(c)))).toEqual([]);
+  });
+});
+
+describe('recommendation regressions', () => {
+  it('garri + potatoes never produces eba + egusi/okra, typed or tapped, any energy or place', () => {
+    for (const pantry of [['Garri', 'Potatoes'], ['gari', 'potato'], ['Garri', 'Potatoes', 'egusi', 'okra', 'Water']])
+      for (const energy of ['low', 'medium', 'high'] as const)
+        for (const location of ['home', 'commute', 'work'] as const) {
+          const r = ids(check(pantry, energy, location));
+          expect(r).not.toContain('eba-egusi');
+          expect(r).not.toContain('eba-okra');
+        }
+  });
+  it('typed spellings unlock meals that need them', () => {
+    expect(ids(check(['rice', 'tomato', 'pepper', 'onion', 'vegetable oil'], 'high'))).toContain('jollof-rice');
+    expect(ids(check(['Garri', 'Water', 'egusi soup'], 'medium'))).toContain('eba-egusi');
+  });
+  it('every home meal can be reached from the chips alone', () => {
+    const reachable = (id: string) => {
+      const meal = MEALS.find(m => m.id === id)!;
+      return ids(check(meal.ingredients.map(canonicalIngredient), 'high')).includes(id);
+    };
+    const unreachable = MEALS.filter(m => m.category !== 'buy')
+      .filter(m => m.ingredients.some(i => !CHIPS.some(c => ingredientKey(c) === ingredientKey(i))) || !reachable(m.id))
+      .map(m => m.id);
+    // Only meals whose key item is genuinely niche are typed-only.
+    expect(unreachable.sort()).toEqual(['amala-ewedu', 'coconut-rice', 'indomie-suya', 'pap-milk', 'toast-tea']);
+  });
+  it('sweep: no cooked meal ever relies on an unconfirmed ingredient', () => {
+    let seed = 7; const rand = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
+    for (let n = 0; n < 1500; n++) {
+      const pantry = CHIPS.filter(() => rand() < 0.2);
+      const energy = (['low', 'medium', 'high'] as const)[n % 3];
+      const location = (['home', 'commute', 'work'] as const)[n % 3 === 0 ? 1 : n % 2 ? 0 : 2];
+      const keys = new Set(pantry.map(ingredientKey));
+      for (const r of scoreMeals(check(pantry, energy, location), defaultPreferences, [])) {
+        if (r.meal.category === 'buy') continue;
+        const missing = r.meal.ingredients.filter(i => ingredientKey(i) !== 'water' && !keys.has(ingredientKey(i)));
+        expect(missing, `${r.meal.id} with ${pantry.join('+')}`).toEqual([]);
+        if (energy === 'low') expect(r.meal.activeMinutes <= 10 && r.meal.minutes <= 25).toBe(true);
+      }
+    }
+  });
+});
+
+describe('variety', () => {
+  it('buy suggestions change order across days but are stable within a day', () => {
+    const topBuy = (day: string) => scoreMeals(check(['Bread'], 'medium', 'commute', day), defaultPreferences, []).find(r => r.meal.category === 'buy')!.meal.id;
+    const days = Array.from({ length: 14 }, (_, i) => `2026-12-${String(i + 1).padStart(2, '0')}`);
+    expect(new Set(days.map(topBuy)).size).toBeGreaterThan(2);
+    expect(topBuy('2026-12-18')).toBe(topBuy('2026-12-18'));
+    expect(dailyVariety('x', 'd')).toBeGreaterThanOrEqual(0);
+    expect(dailyVariety('x', 'd')).toBeLessThan(6);
+  });
+  it('"another idea" never repeats what the recommendation screen showed', () => {
+    const ranked = scoreMeals(check(['Bread', 'Eggs', 'Oil', 'Water', 'Plantain'], 'medium'), defaultPreferences, []);
+    const shown = pickRecommendations(ranked).map(r => r.meal.id);
+    const more = moreIdeas(ranked, shown).map(r => r.meal.id);
+    expect(more.length).toBeGreaterThan(0);
+    expect(more.some(id => shown.includes(id))).toBe(false);
+  });
+});
