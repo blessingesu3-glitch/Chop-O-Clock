@@ -1,6 +1,7 @@
 import { MEALS } from '@/lib/meals/catalogue';
 import type { CheckIn, DinnerDecision, Meal, Preferences, ScoredMeal } from '@/lib/types';
 import { ingredientKey } from '@/lib/recommendation/ingredients';
+import { parseRestrictions, specificMeats } from '@/lib/recommendation/restrictions';
 
 const canonical: Record<string, string> = {
   egg: 'egg', eggs: 'egg', nut: 'peanut', nuts: 'peanut', groundnut: 'peanut', groundnuts: 'peanut', peanuts: 'peanut',
@@ -12,23 +13,31 @@ const canonical: Record<string, string> = {
 const lower = (s: string) => s.trim().toLowerCase();
 function token(s: string) { return canonical[lower(s)] || lower(s); }
 export function isMealAllowed(meal: Meal, dislikes: string[]): boolean {
-  const avoid = new Set(dislikes.flatMap((d) => d.split(/[,;]+/)).map(token).filter(Boolean));
-  if (avoid.has('vegan') && !meal.dietaryTags.includes('vegan')) return false;
-  if (avoid.has('vegetarian') && !meal.dietaryTags.includes('vegetarian')) return false;
-  if (avoid.has('gluten-free') && !meal.dietaryTags.includes('gluten-free')) return false;
+  const { rules } = parseRestrictions(dislikes);
+  const diets = new Set(rules.flatMap((r) => (r.kind === 'diet' ? [r.value] : [])));
+  const items = new Set(rules.flatMap((r) => (r.kind === 'item' ? [r.value] : [])));
+  const noMeat = rules.some((r) => r.kind === 'meat');
+  const avoidMeats = rules.flatMap((r) => (r.kind === 'specific-meat' ? [r.value] : []));
+  for (const diet of diets) if (!meal.dietaryTags.includes(diet)) return false;
   const allIngredients = [...meal.ingredients, ...meal.optionalIngredients].map(token);
   const allAllergens = meal.allergens.map(token);
-  for (const forbidden of avoid) {
-    if (['vegan', 'vegetarian', 'gluten-free'].includes(forbidden)) continue;
+  for (const forbidden of items) {
     if (forbidden === 'seafood' && (allAllergens.includes('fish') || allAllergens.includes('shellfish'))) return false;
     if (allAllergens.includes(forbidden) || allIngredients.some((i) => i === forbidden || i.includes(forbidden))) return false;
   }
-  // Do not promise the contents of prepared sauces, soups, seasonings or bought food.
-  // With a known allergy/restriction, unverified food should not be recommended as safe.
-  const safetyConstraints = ['peanut', 'fish', 'shellfish', 'dairy', 'egg', 'soy', 'wheat', 'gluten', 'seafood', 'vegan', 'vegetarian', 'gluten-free'];
+  // Prepared sauces, soups and seasonings can hide ingredients we can't verify.
   const ambiguous = [...meal.ingredients, ...meal.optionalIngredients].some((i) => /^(stew|egusi soup|okra soup|ewedu soup|cooked suya|noodles)$/i.test(i));
-  if (ambiguous && [...avoid].some((a) => safetyConstraints.includes(a))) return false;
-  if (meal.category === 'buy' && [...avoid].some((a) => safetyConstraints.includes(a))) return false;
+  // A specific meat (e.g. pork) only removes dishes known to contain it.
+  if (avoidMeats.some((m) => (meal.meats || []).includes(m))) return false;
+  // "Meat" in general: vegetarian dishes, plus plain fish dishes like a sardine sandwich.
+  if (noMeat && !meal.dietaryTags.includes('vegetarian')) {
+    const plainFish = !(meal.meats || []).length && allAllergens.includes('fish') && !ambiguous && meal.category !== 'buy';
+    if (!plainFish) return false;
+  }
+  // With a known allergy/restriction, unverified food should not be recommended as safe.
+  const safetyItems = ['peanut', 'fish', 'shellfish', 'dairy', 'egg', 'soy', 'wheat', 'gluten', 'seafood'];
+  const strict = diets.size > 0 || noMeat || [...items].some((a) => safetyItems.includes(a));
+  if (strict && (ambiguous || meal.category === 'buy')) return false;
   return true;
 }
 /** Never infer prepared leftovers, sauces or core ingredients from a saved pantry. */
@@ -80,7 +89,9 @@ function explanation(meal: Meal, checkin: CheckIn, missing: string[], prefs: Pre
     const when = checkin.location === 'home' ? 'Check a familiar vendor or ordering service from home.'
       : checkin.location === 'work' ? 'You can decide what to pick up before leaving work.'
       : 'Consider picking up something ready-made on your way home.';
-    return `${when} ${prefs.budget !== null ? `Confirm the price fits your ₦${prefs.budget.toLocaleString('en-NG')} budget.` : 'Confirm availability and price first.'}`;
+    const meats = specificMeats(prefs.dislikes);
+    const ask = meats.length ? ` Ask the vendor to confirm there's no ${meats.join(' or ')}.` : '';
+    return `${when} ${prefs.budget !== null ? `Confirm the price fits your ₦${prefs.budget.toLocaleString('en-NG')} budget.` : 'Confirm availability and price first.'}${ask}`;
   }
   const situation = checkin.location === 'home' ? 'You can start at home.'
     : checkin.location === 'work' ? 'You can prepare this after getting home.' : 'You can prepare this when you arrive.';

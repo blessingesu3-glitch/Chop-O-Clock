@@ -112,3 +112,46 @@ describe('one-item-away tips', () => {
     expect(tips.every(t => !/soup/i.test(t.need) || t.meal.ingredients.includes(t.need))).toBe(true);
   });
 });
+
+describe('meat and free-text restrictions', () => {
+  const allowedIds = (dislikes: string[], pantry: string[] = [], energy: Energy = 'high', location: Location = 'home') =>
+    scoreMeals(check(pantry, energy, location), { ...defaultPreferences, dislikes }, []).map(r => r.meal.id);
+  const everything = CHIPS;
+
+  it('"meat" removes meat dishes and unverified vendor food but keeps fish', () => {
+    const ids = allowedIds(['meat'], [...everything, 'Sardines', 'Tuna']);
+    expect(ids).not.toContain('rice-stew-leftover');
+    expect(ids).not.toContain('buy-chicken');
+    expect(ids.some(id => id.startsWith('buy-'))).toBe(false);
+    expect(ids).toContain('sardine-sandwich');
+    expect(ids).toContain('jollof-rice');
+  });
+  it('"no pork" / "pork" only removes dishes known to contain it, not everything', () => {
+    const ids = allowedIds(['no pork'], [], 'low', 'commute');
+    expect(ids).toContain('buy-rice');
+    expect(ids.length).toBeGreaterThan(5);
+  });
+  it('specific meats block the dishes that contain them', () => {
+    expect(allowedIds(['beef'], [], 'low', 'commute')).not.toContain('buy-suya');
+    expect(allowedIds(['beef'], [], 'low', 'commute')).not.toContain('buy-shawarma');
+    expect(allowedIds(['chicken'], [], 'low', 'commute')).not.toContain('buy-chicken');
+    expect(allowedIds(['chicken'], [], 'low', 'commute')).toContain('buy-suya');
+  });
+  it('reminds the vendor about the avoided meat on buy suggestions', () => {
+    const top = scoreMeals(check([], 'low', 'commute'), { ...defaultPreferences, dislikes: ['pork'] }, [])[0];
+    expect(top.meal.category).toBe('buy');
+    expect(top.reason).toMatch(/no pork/i);
+  });
+  it('never silently ignores a word it cannot check', async () => {
+    const { describeRestrictions } = await import('../lib/recommendation/restrictions');
+    const r = describeRestrictions(['pork', 'groundnuts', 'xyzzy']);
+    expect(r.understood).toEqual(expect.arrayContaining(['pork', 'groundnuts']));
+    expect(r.unknown).toEqual(['xyzzy']);
+  });
+  it('existing allergy and diet rules still hold', () => {
+    expect(allowedIds(['peanut'], [])).toHaveLength(0);
+    expect(allowedIds(['egg'], ['Bread', 'Eggs', 'Water'], 'low')).not.toContain('boiled-egg-toast');
+    expect(allowedIds(['vegan'], everything).every(id => MEALS.find(m => m.id === id)!.dietaryTags.includes('vegan'))).toBe(true);
+    expect(allowedIds(['allergic to fish'], [...everything, 'Sardines'])).not.toContain('sardine-sandwich');
+  });
+});

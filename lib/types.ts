@@ -21,6 +21,8 @@ export interface Meal {
   note?: string;
   equipment?: string[];
   suitableSituations?: Location[];
+  /** Meats the dish is known to contain (e.g. suya → beef). Empty = none declared. */
+  meats?: string[];
 }
 export interface Preferences {
   name: string;

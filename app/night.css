@@ -92,4 +92,7 @@ html{background:var(--brand-deep-green);color-scheme:dark}body{background:var(--
 .night-meal-illustration{position:absolute;inset:0;display:grid;place-items:center;background:radial-gradient(circle at 70% 28%,#477B70 0,transparent 62%),linear-gradient(155deg,#245B50,#0B4941 75%)}
 .night-meal-illustration img{width:min(78%,300px);height:78%;object-fit:contain;filter:drop-shadow(0 10px 18px #01241F66)}
 .night-illustration-label{position:absolute;top:14px;right:14px;font-size:8px;font-weight:800;letter-spacing:.1em;color:#BCD4C6;border:1px solid #477B70;border-radius:100px;padding:4px 8px}
+.restriction-summary{margin-top:8px;display:grid;gap:5px;font-size:11px;line-height:1.55}
+.restriction-summary p{color:var(--brand-soft-green)}.restriction-summary strong{color:var(--brand-cream)}
+.restriction-summary .restriction-unknown{color:var(--brand-butter)}
 
