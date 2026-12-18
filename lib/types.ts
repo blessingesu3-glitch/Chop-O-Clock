@@ -39,7 +39,7 @@ export interface Preferences {
 export type PantryStatus = 'confirmed' | 'unsure' | 'skipped';
 export interface CheckIn { energy: Energy; location: Location; ingredients: string[]; pantryStatus?: PantryStatus; localDate?: string; }
 export interface DinnerDecision { id: string; mealId: string; localDate: string; createdAt: string; checkIn: CheckIn; }
-export interface AppData { onboarded: boolean; preferences: Preferences; decisions: DinnerDecision[]; lastCheckIn: CheckIn | null; }
+export interface AppData { onboarded: boolean; preferences: Preferences; decisions: DinnerDecision[]; lastCheckIn: CheckIn | null; /** Account that owns this device copy; prevents merging someone else's data on a shared phone. */ ownerId?: string; }
 export interface ScoredMeal { meal: Meal; score: number; available: string[]; missing: string[]; reason: string; }
 export const INGREDIENTS = ['Rice', 'Eggs', 'Bread', 'Noodles', 'Stew', 'Dry beans', 'Yam', 'Plantain', 'Garri', 'Pasta', 'Potatoes', 'Vegetables', 'Tomatoes', 'Onions', 'Fish', 'Chicken', 'Oats', 'Milk', 'Pepper', 'Palm oil', 'Oil', 'Water', 'Cooked rice', 'Cooked beans', 'Cooked yam', 'Egusi soup', 'Okra soup', 'Ewedu soup'];
 export const DAYS = [{ id: 1, short: 'M', name: 'Mon' }, { id: 2, short: 'T', name: 'Tue' }, { id: 3, short: 'W', name: 'Wed' }, { id: 4, short: 'T', name: 'Thu' }, { id: 5, short: 'F', name: 'Fri' }, { id: 6, short: 'S', name: 'Sat' }, { id: 7, short: 'S', name: 'Sun' }];

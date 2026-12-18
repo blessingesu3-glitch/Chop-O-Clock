@@ -96,3 +96,22 @@ html{background:var(--brand-deep-green);color-scheme:dark}body{background:var(--
 .restriction-summary p{color:var(--brand-soft-green)}.restriction-summary strong{color:var(--brand-cream)}
 .restriction-summary .restriction-unknown{color:var(--brand-butter)}
 
+
+/* Sign-up / sign-in */
+.night-signup .night-welcome-inner{display:flex;flex-direction:column;min-height:100svh}
+.night-signup-card{width:min(100%,440px);margin:auto 0;padding:28px 26px;border:1px solid var(--brand-border);border-radius:16px;background:#013E37F2;box-shadow:0 20px 50px #01241F66}
+.night-signup-card h1{font:700 clamp(36px,5vw,48px)/1.02 var(--night-serif);color:var(--brand-butter);margin:12px 0 12px;letter-spacing:-.02em}
+.night-signup-card h1 em{font-style:italic}
+.night-signup-card>form>p,.night-signup-card section>p{font-size:13px;line-height:1.65;color:#D4E5DA;margin-bottom:16px}
+.night-signup-card strong{color:var(--brand-cream)}
+.night-signup-field{display:grid;gap:7px;margin-bottom:14px;font-size:12px;font-weight:650;color:var(--brand-cream)}
+.night-signup-field .text-input{min-height:48px;font-size:16px}
+.night-signup-card .night-full{width:100%;min-height:48px;margin-top:6px}
+.night-signup-small{font-size:12px!important;color:var(--brand-text-soft)!important;margin:14px 0 0!important;text-align:center}
+.night-signup-inline,.night-signup-switch{background:none;border:0;padding:0;color:var(--brand-butter);text-decoration:underline;text-underline-offset:3px;font:inherit;cursor:pointer}
+.night-signup-switch{display:block;margin:14px auto 0;font-size:12px}
+.night-signup-back{display:flex;width:fit-content;align-items:center;gap:6px;font-size:12px;color:var(--brand-text-soft);margin-bottom:16px}
+.night-signup-icon{display:grid;place-items:center;width:54px;height:54px;border-radius:50%;background:var(--brand-butter);color:#013E37;margin-bottom:6px}
+.night-signup-card .night-button-outline{display:flex;align-items:center;justify-content:center;gap:8px}
+.night-signup-card .night-button:disabled{opacity:.55;cursor:not-allowed}
+@media(max-width:540px){.night-signup-card{padding:22px 18px;margin:20px 0 40px}.night-signup .night-welcome-photo{inset:55% 0 0 0}}

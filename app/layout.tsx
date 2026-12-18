@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { AppProvider } from '@/components/app-provider';
 import { PwaRegister } from '@/components/pwa-register';
+import { AuthGate } from '@/components/auth-gate';
 import './brand-tokens.css';
 import './globals.css';
 import './studio.css';
@@ -26,7 +27,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
 
       <body>
-        <AppProvider><PwaRegister />{children}</AppProvider>
+        <AppProvider><PwaRegister /><AuthGate>{children}</AuthGate></AppProvider>
       </body>
     </html>
   );

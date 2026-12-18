@@ -1,4 +1,6 @@
 'use client';
+import {useEffect} from 'react';
+import {useRouter} from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import {ArrowRight, CheckCircle2, Clock3, ChefHat, ShoppingBag, Sparkles, RefreshCw} from 'lucide-react';
@@ -6,14 +8,15 @@ import {AppFrame, Button, Loading, MealArt} from '@/components/ui';
 import {useApp} from '@/components/app-provider';
 import {mealById} from '@/lib/meals/catalogue';
 export default function Home(){
- const {ready,data,today}=useApp();if(!ready)return <Loading/>;
- if(!data.onboarded)return <div className="night-not-onboard"><h1>First things first.</h1><Button href="/onboarding">Let&apos;s set you up</Button></div>;
+ const router=useRouter();const {ready,data,today}=useApp();
+ useEffect(()=>{if(ready&&!data.onboarded)router.replace('/onboarding')},[ready,data.onboarded,router]);
+ if(!ready||!data.onboarded)return <Loading/>;
  const meal=today?mealById(today.mealId):undefined;
  const previous=data.decisions.filter(d=>d.id!==today?.id).slice(0,3);
  return <AppFrame><div className="night-home">
   <section className="night-hero" aria-labelledby="home-heading">
    <div className="night-hero-photo"><Image src="/food/after-work-table.webp" alt="Warm Nigerian dinner with rice, stew, egg and plantain on the table" fill priority sizes="(max-width:760px) 100vw, 65vw" className="night-cover"/></div>
-   <div className="night-hero-content"><span className="night-kicker"><Clock3 size={12}/> IT&apos;S CLOSING TIME.</span><h1 id="home-heading">Omo, you<br/>don close?</h1><p>You&apos;ve done enough thinking for today.<br className="night-desktop-break"/> Let&apos;s figure out what you&apos;re eating tonight.</p><Button href={meal?'/sorted':'/check-in'}>{meal?'See tonight’s dinner':'Sort my dinner'}</Button></div>
+   <div className="night-hero-content"><span className="night-kicker"><Clock3 size={12}/> IT&apos;S CLOSING TIME{data.preferences.name?`, ${data.preferences.name.toUpperCase()}`:''}.</span><h1 id="home-heading">Omo, you<br/>don close?</h1><p>You&apos;ve done enough thinking for today.<br className="night-desktop-break"/> Let&apos;s figure out what you&apos;re eating tonight.</p><Button href={meal?'/sorted':'/check-in'}>{meal?'See tonight’s dinner':'Sort my dinner'}</Button></div>
    <div className="night-hero-bottom"><span><Clock3 size={16}/> Quick ideas</span><span><Sparkles size={16}/> Nigerian meals</span><span><ShoppingBag size={16}/> Cook or buy</span><span><ChefHat size={16}/> Fits your day</span></div>
   </section>
   <div className="night-home-after">
