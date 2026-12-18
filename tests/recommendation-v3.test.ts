@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MEALS } from '../lib/meals/catalogue';
-import { dailyVariety, moreIdeas, pickRecommendations, scoreMeals } from '../lib/recommendation/engine';
+import { dailyVariety, moreIdeas, nearMisses, pickRecommendations, scoreMeals } from '../lib/recommendation/engine';
 import { INGREDIENT_GROUPS, canonicalIngredient, ingredientKey } from '../lib/recommendation/ingredients';
 import { defaultPreferences } from '../lib/types';
 import type { CheckIn, Energy, Location } from '../lib/types';
@@ -89,5 +89,26 @@ describe('variety', () => {
     const more = moreIdeas(ranked, shown).map(r => r.meal.id);
     expect(more.length).toBeGreaterThan(0);
     expect(more.some(id => shown.includes(id))).toBe(false);
+  });
+});
+
+describe('one-item-away tips', () => {
+  it('suggests the single missing item, never a recommendation', () => {
+    const tips = nearMisses(check(['Pasta', 'Oil'], 'medium'), defaultPreferences);
+    expect(tips.map(t => `${t.meal.id}:${t.need}`)).toContain('spaghetti-tomato:Tomatoes');
+    expect(ids(check(['Pasta', 'Oil'], 'medium'))).not.toContain('spaghetti-tomato');
+  });
+  it('respects energy, restrictions and an unknown pantry', () => {
+    expect(nearMisses(check(['Dry beans', 'Onions', 'Palm oil'], 'low'), defaultPreferences)).toEqual([]);
+    expect(nearMisses(check(['Bread'], 'low'), { ...defaultPreferences, dislikes: ['egg'] }).some(t => t.need === 'Eggs')).toBe(false);
+    expect(nearMisses({ ...check(['Pasta', 'Oil']), pantryStatus: 'unsure' }, defaultPreferences)).toEqual([]);
+  });
+  it('water alone never counts as having part of a meal', () => {
+    expect(nearMisses(check(['Noodles', 'Eggs', 'Water'], 'low', 'commute'), defaultPreferences).some(t => t.meal.id === 'plain-soaked-garri')).toBe(false);
+  });
+  it('never offers a prepared soup as the missing item for raw garri', () => {
+    const tips = nearMisses(check(['Garri', 'Potatoes'], 'medium'), defaultPreferences);
+    expect(tips.length).toBeLessThanOrEqual(2);
+    expect(tips.every(t => !/soup/i.test(t.need) || t.meal.ingredients.includes(t.need))).toBe(true);
   });
 });

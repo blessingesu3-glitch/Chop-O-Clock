@@ -76,3 +76,15 @@ for (const viewport of [{width:1440,height:900},{width:768,height:1024},{width:3
     expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.viewportWidth + 1);
   });
 }
+
+test('leftovers group folds away and opens on demand', async ({ page }) => {
+  await onboard(page);
+  await startCheckin(page);
+  await expect(page.getByRole('button', { name: 'Cooked rice', exact: true })).toBeHidden();
+  await page.locator('summary', { hasText: 'Already cooked' }).click();
+  await page.getByRole('button', { name: 'Cooked rice', exact: true }).click();
+  await page.getByRole('button', { name: 'Stew', exact: true }).click();
+  await expect(page.getByText(/2 items confirmed/i)).toBeVisible();
+  await page.getByRole('button', { name: /find my dinner/i }).click();
+  await expect(page.locator('.night-rec-primary h1')).toHaveText(/rice & leftover stew/i);
+});

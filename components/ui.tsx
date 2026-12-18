@@ -28,10 +28,19 @@ function photoForMeal(meal:Meal):string|null{
  const n=meal.name.toLowerCase();
  return n.includes('jollof')||((n.includes('rice')||n.includes('stew'))&&n.includes('plantain'))?'/food/after-work-table.webp':null;
 }
+/** Brand illustration by meal type. These are style art, not a picture of the exact dish. */
+export function illustrationForMeal(meal:Meal):string{
+ const n=`${meal.name} ${meal.ingredients.join(' ')}`.toLowerCase();
+ if(meal.category==='buy')return '/illustrations/buy-food.svg';
+ if(/noodle|pasta|spaghetti/.test(n))return '/illustrations/noodles.svg';
+ if(/beans|plantain/.test(n))return '/illustrations/beans-plantain.svg';
+ if(/bread|toast|sandwich/.test(n))return '/illustrations/bread-eggs.svg';
+ return '/illustrations/chop-bowl.svg';
+}
 export function MealArt({meal,large=false}:{meal:Meal;large?:boolean}){
  const photo=photoForMeal(meal);
  return <div className={`night-meal-art ${large?'night-meal-art-large':''}`}>
- {photo?<Image src={photo} alt={`Representative serving photograph for ${meal.name}; toppings may vary`} fill sizes={large?'(max-width:800px) 100vw, 700px':'220px'} className="night-cover"/>:<div className="night-food-placeholder"><span className="night-food-placeholder-top"><Utensils size={large?29:19}/></span><span className="night-food-placeholder-name">{meal.name}</span><span className="night-food-placeholder-label">{meal.category==='buy'?'FROM A TRUSTED VENDOR':meal.category==='quick'?'QUICK & GOOD':'MADE AT HOME'}</span></div>}
+ {photo?<Image src={photo} alt={`Representative serving photograph for ${meal.name}; toppings may vary`} fill sizes={large?'(max-width:800px) 100vw, 700px':'220px'} className="night-cover"/>:<div className="night-meal-illustration"><Image src={illustrationForMeal(meal)} alt="" aria-hidden="true" width={600} height={500} unoptimized/>{large&&<span className="night-illustration-label">ILLUSTRATION</span>}</div>}
  </div>;
 }
 export function MealMeta({meal}:{meal:Meal}){return <div className="night-meal-meta"><span><Clock3 size={15}/>{meal.category==='buy'?'Vendor time varies':`${meal.minutes} min`}</span><span><Sparkles size={15}/>{meal.category==='buy'?'No cooking':meal.activeMinutes<=6?'Very easy':meal.activeMinutes<=15?'Easy':'Some effort'}</span><span><Heart size={15}/>{meal.category==='buy'?'Buy':'Cook'}</span></div>}

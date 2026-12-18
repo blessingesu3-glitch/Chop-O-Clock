@@ -36,16 +36,43 @@ export function isMealAllowed(meal: Meal, dislikes: string[]): boolean {
 const confirmedIngredient = ingredientKey;
 const UTILITY_INGREDIENTS = new Set(['water']);
 
-function realisticForEvening(meal: Meal, checkin: CheckIn, confirmed: Set<string>): boolean {
-  if (meal.category === 'buy') return true;
-  // Unknown pantry is not the same as an empty but confirmed pantry. In either
-  // case, do not promise a cooking recipe that depends on unverified food.
-  if (confirmed.size === 0 || checkin.pantryStatus === 'unsure' || checkin.pantryStatus === 'skipped') return false;
-  if (!meal.ingredients.every(i => confirmed.has(confirmedIngredient(i)) || UTILITY_INGREDIENTS.has(confirmedIngredient(i)))) return false;
+function effortFits(meal: Meal, checkin: CheckIn): boolean {
   if (checkin.energy === 'low' && (meal.activeMinutes > 10 || meal.cleanup > 1 || meal.minutes > 25)) return false;
   if (checkin.energy === 'medium' && (meal.activeMinutes > 23 || meal.minutes > 55)) return false;
   if (!meal.energy.includes(checkin.energy) && checkin.energy === 'low') return false;
   return true;
+}
+const pantryKnown = (checkin: CheckIn, confirmed: Set<string>) =>
+  confirmed.size > 0 && checkin.pantryStatus !== 'unsure' && checkin.pantryStatus !== 'skipped';
+const lacking = (meal: Meal, confirmed: Set<string>) =>
+  meal.ingredients.filter(i => !confirmed.has(confirmedIngredient(i)) && !UTILITY_INGREDIENTS.has(confirmedIngredient(i)));
+
+function realisticForEvening(meal: Meal, checkin: CheckIn, confirmed: Set<string>): boolean {
+  if (meal.category === 'buy') return true;
+  // Unknown pantry is not the same as an empty but confirmed pantry. In either
+  // case, do not promise a cooking recipe that depends on unverified food.
+  if (!pantryKnown(checkin, confirmed)) return false;
+  if (lacking(meal, confirmed).length) return false;
+  return effortFits(meal, checkin);
+}
+
+export interface NearMiss { meal: Meal; need: string }
+/**
+ * Home meals the person could make if they had ONE more item. Shown as a tip
+ * ("Got tomatoes? Then jollof is possible"), never as a recommendation.
+ */
+export function nearMisses(checkin: CheckIn, prefs: Preferences, catalog: Meal[] = MEALS, limit = 2): NearMiss[] {
+  const confirmed = new Set((checkin.ingredients || []).map(confirmedIngredient));
+  if (!pantryKnown(checkin, confirmed)) return [];
+  const seen = new Set<string>();
+  return catalog
+    .filter(m => m.category !== 'buy' && isMealAllowed(m, prefs.dislikes) && effortFits(m, checkin))
+    .map(m => ({ meal: m, missing: lacking(m, confirmed), have: m.ingredients.filter(i => !UTILITY_INGREDIENTS.has(confirmedIngredient(i)) && confirmed.has(confirmedIngredient(i))).length }))
+    .filter(x => x.missing.length === 1 && x.have >= 1)
+    .sort((a, b) => b.have - a.have || (a.meal.category === 'quick' ? -1 : 0) - (b.meal.category === 'quick' ? -1 : 0) || a.meal.minutes - b.meal.minutes || a.meal.id.localeCompare(b.meal.id))
+    .filter(x => { const k = confirmedIngredient(x.missing[0]); if (seen.has(k)) return false; seen.add(k); return true; })
+    .slice(0, limit)
+    .map(x => ({ meal: x.meal, need: x.missing[0] }));
 }
 
 function explanation(meal: Meal, checkin: CheckIn, missing: string[], prefs: Preferences): string {

@@ -126,16 +126,24 @@ export default function CheckIn() {
           <small>We won’t assume saved ingredients are still available.</small>
         </div>}
         {(pantryEditing || previouslySeen.length === 0 || pantryStatus === 'confirmed') && <>
-          {INGREDIENT_GROUPS.map(group => <section key={group.id} className="night-ingredient-group" aria-label={group.title}>
-            <h2>{group.title}</h2>
-            <div className="night-ingredients-grid">{group.items.map(chip)}</div>
-          </section>)}
+          {INGREDIENT_GROUPS.map(group => {
+            const picked = group.items.filter(isSelected).length;
+            const chips = <div className="night-ingredients-grid">{group.items.map(chip)}</div>;
+            // Leftovers are less common, so that group folds away until it's needed.
+            return group.id === 'cooked'
+              ? <details key={group.id} className="night-ingredient-group night-ingredient-fold" open={picked > 0 || undefined}>
+                  <summary><h2>{group.title}{picked > 0 && <span> · {picked} ticked</span>}</h2><small>Leftovers, stew or soup</small><ChevronRight size={16} aria-hidden="true" /></summary>
+                  {chips}
+                </details>
+              : <section key={group.id} className="night-ingredient-group" aria-label={group.title}><h2>{group.title}{picked > 0 && <span> · {picked} ticked</span>}</h2>{chips}</section>;
+          })}
           {extras.length > 0 && <section className="night-ingredient-group" aria-label="Your other items">
             <h2>Your other items</h2>
             <div className="night-ingredients-grid">{extras.map(chip)}</div>
           </section>}
           <div className="night-add"><Plus size={18} /><input aria-label="Add another ingredient" placeholder="Add another ingredient, including cooked leftovers" value={custom} onChange={e => setCustom(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addCustom(); } }} /><button type="button" onClick={addCustom}>Add</button></div>
         </>}
+        {ingredients.length > 0 && <p className="night-pantry-count" role="status">{ingredients.length} {ingredients.length === 1 ? 'item' : 'items'} confirmed: {ingredients.join(', ')}</p>}
         <p className="night-subtle">Raw rice isn’t cooked rice, and egusi seeds aren’t egusi soup. For leftovers, pick from “Already cooked”.</p>
       </div>}
       <div className="night-flow-actions">
